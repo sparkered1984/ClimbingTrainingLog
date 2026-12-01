@@ -287,7 +287,7 @@ const store={
   get(k,d){try{const v=localStorage.getItem(k);return v?JSON.parse(v):d}catch(e){return d}},
   set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}cloudPush()}
 };
-let boards=store.get('boards',['Moonboard','Kilter Board','Tension Board']);
+let boards=store.get('boards',['Moonboard 2010','Moonboard 2016','Moonboard 2017','Moonboard 2019','Moonboard 2024','Moonboard Masters 2017','Moonboard Masters 2019','Mini Moonboard 2020','Kilter Board Original','Kilter Board Homewall','Tension Board 1 (TB1)','Tension Board 2 Mirror (TB2)','Tension Board 2 Spray (TB2)','Grasshopper Board','Decoy Board','Touchstone Board','So iLL Board','Stokt Board']);
 const BUILTIN_HB=`Atomik - Yaniro Power
 Awesome Woodys - Cliff Board Micro
 Awesome Woodys - Cliff Board Mini
@@ -407,12 +407,13 @@ function clearType(){
 ['#board-time','#g-time'].forEach(s=>timeOpts($(s)));
 ['#wo-mm','#p-mm'].forEach(s=>$(s).innerHTML='<option value="">mm</option>'+Array.from({length:40},(_,i)=>`<option value="${i+1}">${i+1} mm</option>`).join(''));
 fill($('#g-state'),STATES,'State');
+boards=sortHB(boards);
 fill($('#board'),boards,'Select board');
 fill($('#hb'),hangboards,'Select hangboard');
 
 // add (+) controls
 const adders={
-  board:v=>{if(!boards.includes(v))boards.push(v);store.set('boards',boards);fill($('#board'),boards,'Select board');$('#board').value=v},
+  board:v=>{if(!boards.includes(v))boards.push(v);boards=sortHB(boards);store.set('boards',boards);fill($('#board'),boards,'Select board');$('#board').value=v},
   hb:v=>{if(!hangboards.includes(v))hangboards.push(v);hangboards=sortHB(hangboards);store.set('hangboards',hangboards);fill($('#hb'),hangboards,'Select hangboard');$('#hb').value=v;loadWorkouts()},
   wo:v=>{if(!$('#hb').value){flash('Choose a hangboard first.');return}
     const w={id:Date.now(),hb:$('#hb').value,name:v,on:7,off:3,reps:6};workouts.push(w);store.set('workouts',workouts);loadWorkouts(w.id)}
