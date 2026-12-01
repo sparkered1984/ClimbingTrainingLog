@@ -62,11 +62,12 @@ body.authed #view-auth{display:none}
 <div id="view-auth">
 <h1>Climb Log</h1>
 <section class="card">
-  <label for="au" style="margin-top:0">Username</label>
-  <input id="au" autocomplete="username" autocapitalize="none">
+  <label for="au" style="margin-top:0">Email</label>
+  <input id="au" type="email" autocomplete="email" autocapitalize="none">
   <label for="ap">Password</label>
   <input id="ap" type="password" autocomplete="current-password">
   <div class="row" style="margin-top:14px"><button class="primary" id="a-in">Log in</button><button id="a-up">Create account</button></div>
+  <p style="margin:12px 0 0"><button id="a-reset" type="button" style="border:0;background:none;padding:0;color:var(--ink);text-decoration:underline">Forgot password?</button></p>
   <p id="amsg" role="status"></p>
 </section>
 </div>
@@ -211,7 +212,7 @@ firebase.initializeApp({
 const auth=firebase.auth(), fdb=firebase.firestore();
 const KEYS=['boards','hangboards','workouts','history','pullhb','pullwo'];
 const $=s=>document.querySelector(s);
-const em=u=>u.trim().toLowerCase()+'@climblog.app';
+const em=u=>u.trim().toLowerCase();
 let uid=null,pushT=null,started=false;
 async function pushNow(){
   if(!uid)return;
@@ -241,15 +242,16 @@ async function boot(user){
 }
 function authMsg(e){
   const c=e&&e.code||'';
-  if(c==='auth/email-already-in-use')return 'That username is taken.';
+  if(c==='auth/email-already-in-use')return 'An account with that email already exists.';
+  if(c==='auth/invalid-email')return 'Enter a valid email address.';
   if(c==='auth/weak-password')return 'Password must be at least 6 characters.';
-  if(['auth/invalid-credential','auth/wrong-password','auth/user-not-found','auth/invalid-login-credentials'].includes(c))return 'Wrong username or password.';
+  if(['auth/invalid-credential','auth/wrong-password','auth/user-not-found','auth/invalid-login-credentials'].includes(c))return 'Wrong email or password.';
   if(c==='auth/too-many-requests')return 'Too many attempts. Wait a bit and try again.';
   return e.message||'Something went wrong.';
 }
 async function authGo(signup){
   const u=$('#au').value.trim(),p=$('#ap').value,m=$('#amsg');
-  if(!/^[a-z0-9_.-]{3,30}$/i.test(u)){m.textContent='Username: 3-30 letters, numbers, . _ -';return}
+  if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(u)){m.textContent='Enter a valid email address.';return}
   if(p.length<6){m.textContent='Password must be at least 6 characters.';return}
   m.textContent='Working...';
   try{
@@ -260,6 +262,12 @@ async function authGo(signup){
 }
 $('#a-in').onclick=()=>authGo(false);
 $('#a-up').onclick=()=>authGo(true);
+$('#a-reset').onclick=async()=>{
+  const u=$('#au').value.trim(),m=$('#amsg');
+  if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(u)){m.textContent='Type your email above, then tap Forgot password.';return}
+  try{await auth.sendPasswordResetEmail(u);m.textContent='If an account exists for that email, a reset link is on its way. Check spam too.'}
+  catch(e){m.textContent=authMsg(e)}
+};
 $('#ap').addEventListener('keydown',e=>{if(e.key==='Enter')authGo(false)});
 $('#signout').onclick=async()=>{
   await pushNow();await auth.signOut();
