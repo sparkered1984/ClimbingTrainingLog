@@ -101,6 +101,8 @@ body.authed #view-auth{display:none}
   <div id="wo-edit" class="hide">
     <label for="wo-name">Name of workout</label>
     <input id="wo-name">
+    <label for="wo-mm">mm</label>
+    <select id="wo-mm"></select>
     <div class="grid3">
       <div><label for="wo-on">Secs on</label><input id="wo-on" type="number" min="1" inputmode="numeric"></div>
       <div><label for="wo-off">Secs off</label><input id="wo-off" type="number" min="0" inputmode="numeric"></div>
@@ -162,10 +164,13 @@ body.authed #view-auth{display:none}
   <label for="pwo">Workout</label>
   <div class="row"><select id="pwo"></select><button class="plus fix" data-add="pwo" aria-label="Add a pulls workout">+</button></div>
   <div class="add" id="add-pwo"><input placeholder="Workout name, e.g. Weighted pull-ups" aria-label="New pulls workout name"><button class="primary">Add</button></div>
-  <div class="grid3">
-    <div><label for="p-unit">Lbs/Kg</label><select id="p-unit"><option>Lbs</option><option>Kg</option></select></div>
-    <div><label for="p-wt">Weight</label><select id="p-wt"></select></div>
+  <div class="row">
+    <div><label for="p-mm">mm</label><select id="p-mm"></select></div>
     <div><label for="p-reps">Reps</label><select id="p-reps"></select></div>
+  </div>
+  <div class="row">
+    <div><label for="p-unit">Lbs/Kgs</label><select id="p-unit"><option>Lbs</option><option>Kg</option></select></div>
+    <div><label for="p-wt">Weight</label><select id="p-wt"></select></div>
   </div>
   <div id="p-wrap" class="hide">
     <div class="grid3">
@@ -400,6 +405,7 @@ function clearType(){
 
 // selects
 ['#board-time','#g-time'].forEach(s=>timeOpts($(s)));
+['#wo-mm','#p-mm'].forEach(s=>$(s).innerHTML='<option value="">mm</option>'+Array.from({length:40},(_,i)=>`<option value="${i+1}">${i+1} mm</option>`).join(''));
 fill($('#g-state'),STATES,'State');
 fill($('#board'),boards,'Select board');
 fill($('#hb'),hangboards,'Select hangboard');
@@ -435,15 +441,15 @@ function pickWorkout(){
   $('#wo-edit').classList.toggle('hide',!curWo);
   resetTimer();
   if(!curWo)return;
-  $('#wo-name').value=curWo.name;$('#wo-on').value=curWo.on;$('#wo-off').value=curWo.off;$('#wo-reps').value=curWo.reps;
+  $('#wo-name').value=curWo.name;$('#wo-mm').value=curWo.mm||'';$('#wo-on').value=curWo.on;$('#wo-off').value=curWo.off;$('#wo-reps').value=curWo.reps;
   sets=0;$('#sets').textContent=0;
 }
 $('#hb').addEventListener('change',loadWorkouts);
 $('#wo').addEventListener('change',pickWorkout);
-[['#wo-name','name'],['#wo-on','on'],['#wo-off','off'],['#wo-reps','reps']].forEach(([s,k])=>{
+[['#wo-name','name'],['#wo-mm','mm'],['#wo-on','on'],['#wo-off','off'],['#wo-reps','reps']].forEach(([s,k])=>{
   $(s).addEventListener('input',()=>{
     if(!curWo)return;
-    curWo[k]=k==='name'?$(s).value:Math.max(k==='off'?0:1,parseInt($(s).value)||0);
+    curWo[k]=k==='name'?$(s).value:k==='mm'?(parseInt($(s).value)||0):Math.max(k==='off'?0:1,parseInt($(s).value)||0);
     store.set('workouts',workouts);
     if(k==='name'){const o=$('#wo').selectedOptions[0];if(o)o.textContent=curWo.name}
     resetTimer();
@@ -644,9 +650,9 @@ $('#save').onclick=()=>{
   if(!types.size){flash('Pick a workout type.');return}
   const e={id:Date.now(),date:$('#date').value,parts:[]};
   if(types.has('Training board'))e.parts.push(`Training board: ${$('#board').value||'no board chosen'}${$('#board-time').value?', '+fmtMin(+$('#board-time').value):''}`);
-  if(types.has('Hangboard')){const w=curWo;e.parts.push(w?`Hangboard (${$('#hb').value}): ${w.name}, ${w.on}s on / ${w.off}s off × ${w.reps} reps, ${sets} sets`:`Hangboard: ${$('#hb').value||'no workout chosen'}`)}
+  if(types.has('Hangboard')){const w=curWo;e.parts.push(w?`Hangboard (${$('#hb').value}): ${w.name}${w.mm?', '+w.mm+' mm':''}, ${w.on}s on / ${w.off}s off × ${w.reps} reps, ${sets} sets`:`Hangboard: ${$('#hb').value||'no workout chosen'}`)}
   if(types.has('Gym')){const loc=[$('#g-city').value.trim(),$('#g-state').value].filter(Boolean).join(', ');e.parts.push(`Gym: ${$('#g-name').value.trim()||'unnamed'}${loc?' ('+loc+')':''}${$('#g-time').value?', '+fmtMin(+$('#g-time').value):''}`)}
-  if(types.has('Pulls')){const wv=$('#p-wt').value,wl=$('#p-wt').selectedOptions[0];e.parts.push(`Pulls (${$('#phb').value||'no hangboard chosen'}): ${pCur?pCur.name:'no workout chosen'}${wv?', '+wl.textContent:''}${$('#p-reps').value?', '+$('#p-reps').value+' reps':''}, ${pSets} sets`)}
+  if(types.has('Pulls')){const wv=$('#p-wt').value,wl=$('#p-wt').selectedOptions[0];e.parts.push(`Pulls (${$('#phb').value||'no hangboard chosen'}): ${pCur?pCur.name:'no workout chosen'}${$('#p-mm').value?', '+$('#p-mm').value+' mm':''}${wv?', '+wl.textContent:''}${$('#p-reps').value?', '+$('#p-reps').value+' reps':''}, ${pSets} sets`)}
   if(types.has('Stretching'))e.parts.push(sLog.length?'Stretching: '+sLog.map(x=>`${x.n} ${x.secs}s`).join('; '):'Stretching');
   history.unshift(e);store.set('history',history);renderHist();sLog=[];sRenderLog();clearType();flash('Saved. Pick your next workout.');
 };
