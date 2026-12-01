@@ -194,7 +194,8 @@ body.authed #view-auth{display:none}
 </div>
 <div id="view-hist" class="hide">
 <button id="back">&larr; Back to workout</button>
-<h2 style="margin-top:18px">History</h2>
+<div style="display:flex;justify-content:space-between;align-items:center;gap:12px;margin-top:18px"><h2 style="margin:0">History</h2><button id="export">Export CSV</button></div>
+<p id="hmsg" role="status" style="color:var(--on);font-weight:600;margin:8px 0 0;min-height:1.2em"></p>
 <section class="card" id="hist"></section>
 </div>
 </main>
@@ -656,6 +657,27 @@ $('#hist').addEventListener('click',e=>{const d=e.target.dataset.del;if(!d)retur
 renderHist();
 function showHist(on){$('#view-log').classList.toggle('hide',on);$('.top').style.display=on?'none':'flex';$('#view-hist').classList.toggle('hide',!on);window.scrollTo(0,0)}
 $('#open-hist').onclick=()=>showHist(true);
+function hflash(t){$('#hmsg').textContent=t;setTimeout(()=>{if($('#hmsg').textContent===t)$('#hmsg').textContent=''},4000)}
+$('#export').onclick=async()=>{
+  if(!history.length){hflash('No workouts to export yet.');return}
+  const q=v=>'"'+String(v).replace(/"/g,'""')+'"';
+  const rows=[['Date','Type','Details']];
+  history.forEach(h=>h.parts.forEach(p=>rows.push([h.date,p.split(/[:(]/)[0].trim(),p])));
+  const csv='\ufeff'+rows.map(r=>r.map(q).join(',')).join('\r\n');
+  const name='climb-log-'+new Date().toISOString().slice(0,10)+'.csv';
+  const file=new File([csv],name,{type:'text/csv'});
+  try{
+    if(navigator.canShare&&navigator.canShare({files:[file]})){
+      await navigator.share({files:[file],title:'Climb Log history'});
+      return;
+    }
+  }catch(e){if(e.name==='AbortError')return}
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(file);a.download=name;
+  document.body.appendChild(a);a.click();a.remove();
+  setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+  hflash('CSV downloaded. Attach it to an email.');
+};
 $('#back').onclick=()=>showHist(false);
 }
 </script>
