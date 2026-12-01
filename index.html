@@ -76,7 +76,7 @@ body.authed #view-auth{display:none}
 <section class="card">
   <label for="date" style="margin-top:0">Date</label>
   <input type="date" id="date">
-  <label>Workout types (pick as many as you did)</label>
+  <label>Workout type (pick one)</label>
   <div class="chips" id="types"></div>
 </section>
 
@@ -343,11 +343,17 @@ const today=new Date();$('#date').value=new Date(today.getTime()-today.getTimezo
 $('#types').innerHTML=TYPES.map(t=>`<button class="chip" aria-pressed="false" data-t="${t}">${t}</button>`).join('');
 $('#types').addEventListener('click',e=>{
   const b=e.target.closest('.chip');if(!b)return;
-  const t=b.dataset.t,on=!types.has(t);
-  on?types.add(t):types.delete(t);
-  b.setAttribute('aria-pressed',on);
-  $(SECS[t]).classList.toggle('hide',!on);
+  const t=b.dataset.t;
+  types.clear();types.add(t);
+  document.querySelectorAll('#types .chip').forEach(c=>c.setAttribute('aria-pressed',c===b));
+  TYPES.forEach(x=>$(SECS[x]).classList.toggle('hide',x!==t));
 });
+function clearType(){
+  types.clear();
+  document.querySelectorAll('#types .chip').forEach(c=>c.setAttribute('aria-pressed','false'));
+  TYPES.forEach(x=>$(SECS[x]).classList.add('hide'));
+  setSets(0);resetTimer();sReset();
+}
 
 // selects
 ['#board-time','#g-time'].forEach(s=>timeOpts($(s)));
@@ -506,13 +512,13 @@ $('#s-reset').onclick=sReset;
 // save + history
 function flash(t){$('#msg').textContent=t;setTimeout(()=>{if($('#msg').textContent===t)$('#msg').textContent=''},3500)}
 $('#save').onclick=()=>{
-  if(!types.size){flash('Pick at least one workout type.');return}
+  if(!types.size){flash('Pick a workout type.');return}
   const e={id:Date.now(),date:$('#date').value,parts:[]};
   if(types.has('Training board'))e.parts.push(`Training board: ${$('#board').value||'no board chosen'}${$('#board-time').value?', '+fmtMin(+$('#board-time').value):''}`);
   if(types.has('Hangboard')){const w=curWo;e.parts.push(w?`Hangboard (${$('#hb').value}): ${w.name}, ${w.on}s on / ${w.off}s off × ${w.reps} reps, ${sets} sets`:`Hangboard: ${$('#hb').value||'no workout chosen'}`)}
   if(types.has('Gym')){const loc=[$('#g-city').value.trim(),$('#g-state').value].filter(Boolean).join(', ');e.parts.push(`Gym: ${$('#g-name').value.trim()||'unnamed'}${loc?' ('+loc+')':''}${$('#g-time').value?', '+fmtMin(+$('#g-time').value):''}`)}
   if(types.has('Stretching'))e.parts.push(sLog.length?'Stretching: '+sLog.map(x=>`${x.n} ${x.secs}s`).join('; '):'Stretching');
-  history.unshift(e);store.set('history',history);renderHist();sLog=[];sRenderLog();flash('Workout saved.');
+  history.unshift(e);store.set('history',history);renderHist();sLog=[];sRenderLog();clearType();flash('Saved. Pick your next workout.');
 };
 function renderHist(){
   $('#hist').innerHTML=history.length?history.map(h=>`<div class="hist"><div><b>${new Date(h.date+'T12:00').toLocaleDateString(undefined,{weekday:'short',month:'short',day:'numeric',year:'numeric'})}</b>${h.parts.map(p=>`<small>${p.replace(/</g,'&lt;')}</small>`).join('')}</div><button data-del="${h.id}">Delete</button></div>`).join(''):'<span class="sub">No workouts yet. Pick a type above and save your first session.</span>';
