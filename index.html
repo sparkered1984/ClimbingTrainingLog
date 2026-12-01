@@ -153,6 +153,40 @@ body.authed #view-auth{display:none}
   <div id="s-log" style="margin-top:12px"></div>
 </section>
 
+<section class="card hide" id="sec-pulls">
+  <h2>Pulls</h2>
+  <label for="phb" style="margin-top:0">Portable hangboard</label>
+  <div class="row"><select id="phb"></select><button class="plus fix" data-add="phb" aria-label="Add a portable hangboard">+</button></div>
+  <div class="add" id="add-phb"><input placeholder="Portable hangboard name" aria-label="New portable hangboard name"><button class="primary">Add</button></div>
+  <label for="pwo">Workout</label>
+  <div class="row"><select id="pwo"></select><button class="plus fix" data-add="pwo" aria-label="Add a pulls workout">+</button></div>
+  <div class="add" id="add-pwo"><input placeholder="Workout name, e.g. Weighted pull-ups" aria-label="New pulls workout name"><button class="primary">Add</button></div>
+  <div class="grid3">
+    <div><label for="p-unit">Lbs/Kg</label><select id="p-unit"><option>Lbs</option><option>Kg</option></select></div>
+    <div><label for="p-wt">Weight</label><select id="p-wt"></select></div>
+    <div><label for="p-reps">Reps</label><select id="p-reps"></select></div>
+  </div>
+  <div id="p-wrap" class="hide">
+    <div class="grid3">
+      <div><label for="p-on">Secs on</label><input id="p-on" type="number" min="1" inputmode="numeric"></div>
+      <div><label for="p-off">Secs off</label><input id="p-off" type="number" min="0" inputmode="numeric"></div>
+      <div><label for="p-auto">Mode</label><select id="p-auto"><option value="auto">Auto</option><option value="manual">Manual</option></select></div>
+    </div>
+    <div class="sets" aria-label="Sets">
+      <button id="p-set-minus" aria-label="Remove a set">&minus;</button>
+      <div style="text-align:center"><b id="p-sets">0</b><div class="sub">sets</div></div>
+      <button id="p-set-plus" aria-label="Add a set">+</button>
+    </div>
+    <div class="timer" id="p-timer" aria-live="off">
+      <div class="phase" id="p-phase">Ready</div>
+      <div class="big" id="p-clock">0</div>
+      <div class="sub" id="p-tinfo"></div>
+      <div class="ctl"><button class="primary" id="p-go">Start</button><button id="p-reset">Reset</button></div>
+      <div class="sub" style="margin-top:8px">Auto runs every rep. Manual stops after each rep until you tap Next rep. A set is added when all reps finish.</div>
+    </div>
+  </div>
+</section>
+
 <button class="primary" id="save" style="width:100%;padding:14px;font-size:18px">Save workout</button>
 <p id="msg" role="status"></p>
 
@@ -175,7 +209,7 @@ firebase.initializeApp({
   appId:'1:140165594656:web:e5c49de778ec23c437c645'
 });
 const auth=firebase.auth(), fdb=firebase.firestore();
-const KEYS=['boards','hangboards','workouts','history'];
+const KEYS=['boards','hangboards','workouts','history','pullhb','pullwo'];
 const $=s=>document.querySelector(s);
 const em=u=>u.trim().toLowerCase()+'@climblog.app';
 let uid=null,pushT=null,started=false;
@@ -328,8 +362,8 @@ let workouts=store.get('workouts',[{id:1,hb:'Beastmaker 1000',name:'7/3 repeater
 workouts.forEach(w=>{if(w.hb==='Tension Flash')w.hb='Tension Climbing - Flash Board'});
 let history=store.get('history',[]);
 let types=new Set(), sets=0, curWo=null;
-const TYPES=['Training board','Hangboard','Gym','Stretching'];
-const SECS={'Training board':'#sec-board','Hangboard':'#sec-hang','Gym':'#sec-gym','Stretching':'#sec-stretch'};
+const TYPES=['Training board','Hangboard','Gym','Stretching','Pulls'];
+const SECS={'Training board':'#sec-board','Hangboard':'#sec-hang','Gym':'#sec-gym','Stretching':'#sec-stretch','Pulls':'#sec-pulls'};
 const STATES=['AL','AK','AZ','AR','CA','CO','CT','DE','DC','FL','GA','HI','ID','IL','IN','IA','KS','KY','LA','ME','MD','MA','MI','MN','MS','MO','MT','NE','NV','NH','NJ','NM','NY','NC','ND','OH','OK','OR','PA','RI','SC','SD','TN','TX','UT','VT','VA','WA','WV','WI','WY'];
 
 function fmtMin(m){const h=Math.floor(m/60),r=m%60;return h?(r?`${h} h ${r} min`:`${h} h`):`${m} min`}
@@ -509,6 +543,92 @@ $('#s-go').onclick=()=>{
 };
 $('#s-reset').onclick=sReset;
 
+// pulls
+let pullHB=store.get('pullhb',[]),pullWO=store.get('pullwo',[]),pCur=null,pSets=0;
+let PT={run:false,phase:'ready',rep:1,start:0,elapsed:0,iv:null,last:-1,paused:0};
+const LBS=Array.from({length:50},(_,i)=>(i+1)*5);
+const pRepsN=()=>+$('#p-reps').value||1;
+fill($('#phb'),pullHB,'Select portable hangboard');
+$('#p-reps').innerHTML='<option value="">Reps</option>'+Array.from({length:60},(_,i)=>`<option>${i+1}</option>`).join('');
+function pFillWO(sel){
+  $('#pwo').innerHTML='<option value="">Select workout</option>'+pullWO.map(w=>`<option value="${w.id}">${w.name.replace(/</g,'&lt;')}</option>`).join('');
+  if(sel)$('#pwo').value=sel;
+}
+function pWtFill(){
+  const v=$('#p-wt').value,kg=$('#p-unit').value==='Kg';
+  $('#p-wt').innerHTML='<option value="">Weight</option>'+LBS.map(l=>`<option value="${l}">${kg?(Math.round(l*0.45359237*10)/10)+' kg':l+' lb'}</option>`).join('');
+  $('#p-wt').value=v;
+}
+pFillWO();pWtFill();
+adders.phb=v=>{if(!pullHB.includes(v))pullHB.push(v);store.set('pullhb',pullHB);fill($('#phb'),pullHB,'Select portable hangboard');$('#phb').value=v};
+adders.pwo=v=>{const w={id:Date.now(),name:v,on:10,off:0,auto:true};pullWO.push(w);store.set('pullwo',pullWO);pFillWO(w.id);pickPWO()};
+function pickPWO(){
+  pCur=pullWO.find(w=>String(w.id)===$('#pwo').value)||null;
+  $('#p-wrap').classList.toggle('hide',!pCur);
+  pReset();
+  if(!pCur)return;
+  $('#p-on').value=pCur.on;$('#p-off').value=pCur.off;$('#p-auto').value=pCur.auto?'auto':'manual';
+  pSets=0;$('#p-sets').textContent=0;
+}
+$('#pwo').addEventListener('change',pickPWO);
+$('#p-unit').addEventListener('change',pWtFill);
+$('#p-reps').addEventListener('change',pReset);
+[['#p-on','on',1],['#p-off','off',0]].forEach(([s,k,min])=>$(s).addEventListener('input',()=>{
+  if(!pCur)return;
+  pCur[k]=Math.max(min,parseInt($(s).value)||0);store.set('pullwo',pullWO);pReset();
+}));
+$('#p-auto').addEventListener('change',()=>{
+  if(!pCur)return;
+  pCur.auto=$('#p-auto').value==='auto';store.set('pullwo',pullWO);pReset();
+});
+function pSetSets(n){pSets=Math.max(0,n);$('#p-sets').textContent=pSets}
+$('#p-set-plus').onclick=()=>pSetSets(pSets+1);
+$('#p-set-minus').onclick=()=>pSetSets(pSets-1);
+function pReset(){
+  clearInterval(PT.iv);PT={run:false,phase:'ready',rep:1,start:0,elapsed:0,iv:null,last:-1,paused:0};pDraw();$('#p-go').textContent='Start';
+}
+function pDraw(){
+  const el=$('#p-timer');if(!pCur)return;
+  const ph=PT.phase;
+  el.className='timer'+(ph==='get'?' get':ph==='on'?' on':(ph==='off'||ph==='wait')?' off':'');
+  $('#p-phase').textContent={ready:'Ready',get:'Get ready',on:'Pull',off:'Rest',wait:'Rep done',done:'Set complete'}[ph];
+  const target=ph==='get'?7:ph==='on'?pCur.on:ph==='off'?pCur.off:0;
+  $('#p-clock').textContent=ph==='ready'?'0':(ph==='done'||ph==='wait')?'✓':Math.floor(PT.elapsed);
+  $('#p-tinfo').textContent=ph==='ready'?`${pCur.on}s on${pCur.auto?' · '+pCur.off+'s off':''} · ${pRepsN()} reps · ${pCur.auto?'auto':'manual'}`:ph==='done'?`Sets logged: ${pSets}`:ph==='wait'?`Rep ${PT.rep} of ${pRepsN()} done`:`of ${target}s · rep ${PT.rep} of ${pRepsN()}`;
+}
+function pEnter(p){PT.phase=p;PT.start=Date.now();PT.elapsed=0;PT.last=-1}
+function pTick(){
+  if(!PT.run)return;
+  PT.elapsed=(Date.now()-PT.start)/1000;
+  const target=PT.phase==='get'?7:PT.phase==='on'?pCur.on:pCur.off,whole=Math.floor(PT.elapsed);
+  if(whole!==PT.last){PT.last=whole;if(target-whole<=3&&target-whole>0)beep(660,.08)}
+  if(PT.elapsed>=target)pAdvance();
+  pDraw();
+}
+function pAdvance(){
+  if(PT.phase==='get'){beep(880,.3);pEnter('on');return}
+  if(PT.phase==='on'){
+    if(PT.rep>=pRepsN())return pFinish();
+    if(!pCur.auto){clearInterval(PT.iv);PT.run=false;PT.phase='wait';beep(440,.3);$('#p-go').textContent='Next rep';return}
+    if(pCur.off>0){beep(440,.3);pEnter('off')}else{PT.rep++;beep(880,.3);pEnter('on')}
+  }else{PT.rep++;beep(880,.3);pEnter('on')}
+}
+function pFinish(){
+  clearInterval(PT.iv);PT.run=false;PT.phase='done';pSetSets(pSets+1);beep(880,.6);$('#p-go').textContent='Go again';
+}
+function pRun(){
+  PT.run=true;beep(880,.3);clearInterval(PT.iv);PT.iv=setInterval(pTick,100);$('#p-go').textContent='Pause';pDraw();
+}
+$('#p-go').onclick=()=>{
+  if(!pCur)return;
+  if(PT.run){PT.run=false;clearInterval(PT.iv);PT.paused=PT.elapsed;$('#p-go').textContent='Resume';return}
+  if(PT.phase==='wait'){PT.rep++;pEnter('get')}
+  else if(PT.phase==='ready'||PT.phase==='done'){PT.rep=1;pEnter('get');PT.paused=0}
+  else PT.start=Date.now()-(PT.paused||0)*1000;
+  pRun();
+};
+$('#p-reset').onclick=pReset;
+
 // save + history
 function flash(t){$('#msg').textContent=t;setTimeout(()=>{if($('#msg').textContent===t)$('#msg').textContent=''},3500)}
 $('#save').onclick=()=>{
@@ -517,6 +637,7 @@ $('#save').onclick=()=>{
   if(types.has('Training board'))e.parts.push(`Training board: ${$('#board').value||'no board chosen'}${$('#board-time').value?', '+fmtMin(+$('#board-time').value):''}`);
   if(types.has('Hangboard')){const w=curWo;e.parts.push(w?`Hangboard (${$('#hb').value}): ${w.name}, ${w.on}s on / ${w.off}s off × ${w.reps} reps, ${sets} sets`:`Hangboard: ${$('#hb').value||'no workout chosen'}`)}
   if(types.has('Gym')){const loc=[$('#g-city').value.trim(),$('#g-state').value].filter(Boolean).join(', ');e.parts.push(`Gym: ${$('#g-name').value.trim()||'unnamed'}${loc?' ('+loc+')':''}${$('#g-time').value?', '+fmtMin(+$('#g-time').value):''}`)}
+  if(types.has('Pulls')){const wv=$('#p-wt').value,wl=$('#p-wt').selectedOptions[0];e.parts.push(`Pulls (${$('#phb').value||'no hangboard chosen'}): ${pCur?pCur.name:'no workout chosen'}${wv?', '+wl.textContent:''}${$('#p-reps').value?', '+$('#p-reps').value+' reps':''}, ${pSets} sets`)}
   if(types.has('Stretching'))e.parts.push(sLog.length?'Stretching: '+sLog.map(x=>`${x.n} ${x.secs}s`).join('; '):'Stretching');
   history.unshift(e);store.set('history',history);renderHist();sLog=[];sRenderLog();clearType();flash('Saved. Pick your next workout.');
 };
