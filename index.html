@@ -52,11 +52,25 @@ button.primary{background:var(--accent);color:var(--accent-ink);border-color:var
 .hist small{color:var(--muted);display:block}
 .hist button{padding:6px 10px;font-size:13px;align-self:flex-start}
 #msg{color:var(--on);font-weight:600;margin:8px 0 0;min-height:1.2em}
+body:not(.authed) .top,body:not(.authed) #view-log,body:not(.authed) #view-hist{display:none!important}
+body.authed #view-auth{display:none}
+#amsg{color:var(--off);font-weight:600;min-height:1.2em;margin:8px 0 0}
 </style>
 </head>
 <body>
 <main>
-<div class="top"><h1>Climb Log</h1><button id="open-hist">History</button></div>
+<div id="view-auth">
+<h1>Climb Log</h1>
+<section class="card">
+  <label for="au" style="margin-top:0">Username</label>
+  <input id="au" autocomplete="username" autocapitalize="none">
+  <label for="ap">Password</label>
+  <input id="ap" type="password" autocomplete="current-password">
+  <div class="row" style="margin-top:14px"><button class="primary" id="a-in">Log in</button><button id="a-up">Create account</button></div>
+  <p id="amsg" role="status"></p>
+</section>
+</div>
+<div class="top"><h1>Climb Log</h1><div style="display:flex;gap:8px"><button id="open-hist">History</button><button id="signout">Sign out</button></div></div>
 <div id="view-log">
 
 <section class="card">
@@ -150,11 +164,80 @@ button.primary{background:var(--accent);color:var(--accent-ink);border-color:var
 </div>
 </main>
 
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 <script>
+firebase.initializeApp({
+  apiKey:'PASTE_API_KEY',
+  authDomain:'PASTE_AUTH_DOMAIN',
+  projectId:'PASTE_PROJECT_ID',
+  appId:'PASTE_APP_ID'
+});
+const auth=firebase.auth(), fdb=firebase.firestore();
+const KEYS=['boards','hangboards','workouts','history'];
+const $=s=>document.querySelector(s);
+const em=u=>u.trim().toLowerCase()+'@climblog.app';
+let uid=null,pushT=null,started=false;
+async function pushNow(){
+  if(!uid)return;
+  const data={};
+  KEYS.forEach(k=>{try{const v=localStorage.getItem(k);if(v)data[k]=JSON.parse(v)}catch(e){}});
+  try{await fdb.collection('users').doc(uid).set({json:JSON.stringify(data),updatedAt:firebase.firestore.FieldValue.serverTimestamp()})}catch(e){}
+}
+function cloudPush(){clearTimeout(pushT);pushT=setTimeout(pushNow,600)}
+async function pull(){
+  try{
+    const snap=await fdb.collection('users').doc(uid).get();
+    const d=snap.exists?JSON.parse(snap.data().json||'{}'):{};
+    KEYS.forEach(k=>localStorage.removeItem(k));
+    KEYS.forEach(k=>{if(d[k]!==undefined)localStorage.setItem(k,JSON.stringify(d[k]))});
+    return true;
+  }catch(e){
+    $('#amsg').textContent='Could not load your data. Check your connection and try again.';
+    return false;
+  }
+}
+async function boot(user){
+  if(!user){document.body.classList.remove('authed');return}
+  uid=user.uid;
+  if(!(await pull()))return;
+  document.body.classList.add('authed');
+  if(!started){started=true;startApp()}
+}
+function authMsg(e){
+  const c=e&&e.code||'';
+  if(c==='auth/email-already-in-use')return 'That username is taken.';
+  if(c==='auth/weak-password')return 'Password must be at least 6 characters.';
+  if(['auth/invalid-credential','auth/wrong-password','auth/user-not-found','auth/invalid-login-credentials'].includes(c))return 'Wrong username or password.';
+  if(c==='auth/too-many-requests')return 'Too many attempts. Wait a bit and try again.';
+  return e.message||'Something went wrong.';
+}
+async function authGo(signup){
+  const u=$('#au').value.trim(),p=$('#ap').value,m=$('#amsg');
+  if(!/^[a-z0-9_.-]{3,30}$/i.test(u)){m.textContent='Username: 3-30 letters, numbers, . _ -';return}
+  if(p.length<6){m.textContent='Password must be at least 6 characters.';return}
+  m.textContent='Working...';
+  try{
+    if(signup)await auth.createUserWithEmailAndPassword(em(u),p);
+    else await auth.signInWithEmailAndPassword(em(u),p);
+    m.textContent='';
+  }catch(e){m.textContent=authMsg(e)}
+}
+$('#a-in').onclick=()=>authGo(false);
+$('#a-up').onclick=()=>authGo(true);
+$('#ap').addEventListener('keydown',e=>{if(e.key==='Enter')authGo(false)});
+$('#signout').onclick=async()=>{
+  await pushNow();await auth.signOut();
+  KEYS.forEach(k=>localStorage.removeItem(k));location.reload();
+};
+auth.onAuthStateChanged(boot);
+
+function startApp(){
 const $=s=>document.querySelector(s);
 const store={
   get(k,d){try{const v=localStorage.getItem(k);return v?JSON.parse(v):d}catch(e){return d}},
-  set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}
+  set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}cloudPush()}
 };
 let boards=store.get('boards',['Moonboard','Kilter Board','Tension Board']);
 const BUILTIN_HB=`Atomik - Yaniro Power
@@ -439,6 +522,7 @@ renderHist();
 function showHist(on){$('#view-log').classList.toggle('hide',on);$('.top').style.display=on?'none':'flex';$('#view-hist').classList.toggle('hide',!on);window.scrollTo(0,0)}
 $('#open-hist').onclick=()=>showHist(true);
 $('#back').onclick=()=>showHist(false);
+}
 </script>
 </body>
 </html>
