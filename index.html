@@ -32,6 +32,9 @@ button.primary{background:var(--accent);color:var(--accent-ink);border-color:var
 .add{display:none;gap:8px;margin-top:8px}.add.open{display:flex}
 .add input{flex:1}
 .hide{display:none}
+.star{border:0;background:none;font-size:36px;line-height:1;padding:0 4px;color:var(--line)}
+.star.on{color:#f5b301}
+.stars{display:flex;gap:2px}
 .top{display:flex;justify-content:space-between;align-items:center;gap:12px}
 .timer{text-align:center;border-radius:12px;padding:16px;margin-top:14px;border:2px solid var(--line)}
 .timer.get{background:#6a3bbf;border-color:#6a3bbf}
@@ -132,7 +135,15 @@ body.authed #view-auth{display:none}
   <label for="g-name">Gym name</label>
   <input id="g-name">
   <label for="g-time">Time climbing</label>
-  <select id="g-time"></select>
+  <select <select id="g-time"></select>
+  <label for="g-style">Type</label>
+  <select id="g-style"><option value="">Select type</option><option>Bouldering</option><option>Routes</option></select>
+  <div id="g-extra" class="hide">
+    <label for="g-grade">Grade</label>
+    <select id="g-grade"></select>
+    <label for="g-notes">Notes</label>
+    <input id="g-notes" type="text">
+  </div>id="g-time"></select>
 </section>
 
 <section class="card hide" id="sec-stretch">
@@ -190,6 +201,36 @@ body.authed #view-auth{display:none}
       <div class="ctl"><button class="primary" id="p-go">Start</button><button id="p-reset">Reset</button></div>
       <div class="sub" style="margin-top:8px">Auto runs every rep. Manual stops after each rep until you tap Next rep. A set is added when all reps finish.</div>
     </div>
+  </div>
+</section>
+
+<section class="card hide" id="sec-outside">
+  <h2>Outside Day</h2>
+  <label for="o-type" style="margin-top:0">Type of climbing</label>
+  <select id="o-type"><option value="">Select type</option><option>Bouldering</option><option>Sport</option><option>Trad</option></select>
+  <div id="o-wrap" class="hide">
+    <div class="row">
+      <div><label for="o-state">State</label><select id="o-state"></select></div>
+      <div><label for="o-city">City</label><input id="o-city" autocomplete="address-level2"></div>
+    </div>
+    <label for="o-crag">Crag</label>
+    <input id="o-crag">
+    <label for="o-route">Route name</label>
+    <input id="o-route" placeholder="Route Name">
+    <label for="o-grade">Route grade</label>
+    <select id="o-grade"></select>
+    <label for="o-send">Result</label>
+    <select id="o-send"></select>
+    <div id="o-tries-wrap" class="hide">
+      <label for="o-tries"># of tries</label>
+      <select id="o-tries"></select>
+    </div>
+    <label for="o-notes">Notes</label>
+    <input id="o-notes" type="text">
+    <label>Was it scary?</label>
+    <div class="chips" id="o-scary" role="group" aria-label="Scary rating 1 to 5"></div>
+    <label>How many stars?</label>
+    <div class="stars" id="o-stars" role="group" aria-label="Star rating"></div>
   </div>
 </section>
 
@@ -376,8 +417,8 @@ let workouts=store.get('workouts',[{id:1,hb:'Beastmaker 1000',name:'7/3 repeater
 workouts.forEach(w=>{if(w.hb==='Tension Flash')w.hb='Tension Climbing - Flash Board'});
 let history=store.get('history',[]);
 let types=new Set(), sets=0, curWo=null;
-const TYPES=['Training board','Hangboard','Gym','Stretching','Pulls'];
-const SECS={'Training board':'#sec-board','Hangboard':'#sec-hang','Gym':'#sec-gym','Stretching':'#sec-stretch','Pulls':'#sec-pulls'};
+const TYPES=['Training board','Hangboard','Gym','Stretching','Pulls','Outside Day'];
+const SECS={'Training board':'#sec-board','Hangboard':'#sec-hang','Gym':'#sec-gym','Stretching':'#sec-stretch','Pulls':'#sec-pulls','Outside Day':'#sec-outside'};
 const STATES=['AL','AK','AZ','AR','CA','CO','CT','DE','DC','FL','GA','HI','ID','IL','IN','IA','KS','KY','LA','ME','MD','MA','MI','MN','MS','MO','MT','NE','NV','NH','NJ','NM','NY','NC','ND','OH','OK','OR','PA','RI','SC','SD','TN','TX','UT','VT','VA','WA','WV','WI','WY'];
 
 function fmtMin(m){const h=Math.floor(m/60),r=m%60;return h?(r?`${h} h ${r} min`:`${h} h`):`${m} min`}
@@ -400,7 +441,7 @@ function clearType(){
   types.clear();
   document.querySelectorAll('#types .chip').forEach(c=>c.setAttribute('aria-pressed','false'));
   TYPES.forEach(x=>$(SECS[x]).classList.add('hide'));
-  setSets(0);resetTimer();sReset();
+  setSets(0);resetTimer();sReset();oClear();
 }
 
 // selects
@@ -645,6 +686,56 @@ $('#p-go').onclick=()=>{
 };
 $('#p-reset').onclick=pReset;
 
+// grades
+const B_GR=[['V0','4 / 4+'],['V1','5'],['V2','5+'],['V3','6A / 6A+'],['V4','6B / 6B+'],['V5','6C / 6C+'],['V6','7A'],['V7','7A+'],['V8','7B / 7B+'],['V9','7C'],['V10','7C+'],['V11','8A'],['V12','8A+'],['V13','8B'],['V14','8B+'],['V15','8C'],['V16','8C+'],['V17','9A']].map(([a,b])=>`${a} (${b})`);
+const R_GR=[['5.4','3'],['5.5','4'],['5.6','5a'],['5.7','5b'],['5.8','5c'],['5.9','6a'],['5.10a','6a+'],['5.10b','6b'],['5.10c','6b+'],['5.10d','6c'],['5.11a','6c+'],['5.11b','6c+ / 7a'],['5.11c','7a'],['5.11d','7a+'],['5.12a','7b'],['5.12b','7b+'],['5.12c','7c'],['5.12d','7c+'],['5.13a','8a'],['5.13b','8a+'],['5.13c','8b'],['5.13d','8b+'],['5.14a','8c'],['5.14b','8c+'],['5.14c','9a'],['5.14d','9a+'],['5.15a','9b'],['5.15b','9b+'],['5.15c','9b+ / 9c']].map(([a,b])=>`${a} (${b})`);
+
+// gym type
+$('#g-style').addEventListener('change',()=>{
+  const s=$('#g-style').value;
+  $('#g-extra').classList.toggle('hide',!s);
+  if(s)fill($('#g-grade'),s==='Bouldering'?B_GR:R_GR,'Select grade');
+});
+function gymDetail(){
+  const s=$('#g-style').value;if(!s)return '';
+  const g=$('#g-grade').value,n=$('#g-notes').value.trim();
+  return `, ${s}${g?', '+g:''}${n?', Notes: '+n:''}`;
+}
+
+// outside day
+let oScary=0,oStars=0;
+fill($('#o-state'),STATES,'State');
+$('#o-tries').innerHTML='<option value="">Select tries</option>'+Array.from({length:100},(_,i)=>`<option>${i+1}</option>`).join('');
+$('#o-scary').innerHTML=[1,2,3,4,5].map(n=>`<button class="chip" aria-pressed="false" data-n="${n}">${n}</button>`).join('');
+$('#o-stars').innerHTML=[1,2,3,4,5].map(n=>`<button class="star" data-n="${n}" aria-label="${n} star${n>1?'s':''}">★</button>`).join('');
+function oDrawRatings(){
+  document.querySelectorAll('#o-scary .chip').forEach(c=>c.setAttribute('aria-pressed',+c.dataset.n===oScary));
+  document.querySelectorAll('#o-stars .star').forEach(s=>s.classList.toggle('on',+s.dataset.n<=oStars));
+}
+$('#o-scary').addEventListener('click',e=>{const b=e.target.closest('.chip');if(!b)return;const n=+b.dataset.n;oScary=oScary===n?0:n;oDrawRatings()});
+$('#o-stars').addEventListener('click',e=>{const b=e.target.closest('.star');if(!b)return;const n=+b.dataset.n;oStars=oStars===n?0:n;oDrawRatings()});
+function oTypeChange(){
+  const t=$('#o-type').value;
+  $('#o-wrap').classList.toggle('hide',!t);
+  if(!t)return;
+  fill($('#o-grade'),t==='Bouldering'?B_GR:R_GR,'Select grade');
+  fill($('#o-send'),t==='Bouldering'?['Onsight','Flash','Redpoint','Tried']:['Onsight','Flash','Redpoint','Top Rope','Tried'],'Select result');
+  oSendChange();
+}
+function oSendChange(){
+  const needs=['Redpoint','Top Rope','Tried'].includes($('#o-send').value);
+  $('#o-tries-wrap').classList.toggle('hide',!needs);
+  if(!needs)$('#o-tries').value='';
+}
+$('#o-type').addEventListener('change',oTypeChange);
+$('#o-send').addEventListener('change',oSendChange);
+function oClear(){
+  $('#o-type').value='';$('#o-wrap').classList.add('hide');
+  ['#o-state','#o-city','#o-crag','#o-route','#o-notes','#o-tries'].forEach(s=>$(s).value='');
+  oScary=0;oStars=0;oDrawRatings();
+  $('#g-style').value='';$('#g-extra').classList.add('hide');$('#g-notes').value='';
+}
+
 // save + history
 function flash(t){$('#msg').textContent=t;setTimeout(()=>{if($('#msg').textContent===t)$('#msg').textContent=''},3500)}
 $('#save').onclick=()=>{
@@ -652,8 +743,19 @@ $('#save').onclick=()=>{
   const e={id:Date.now(),date:$('#date').value,parts:[]};
   if(types.has('Training board'))e.parts.push(`Training board: ${$('#board').value||'no board chosen'}${$('#board-time').value?', '+fmtMin(+$('#board-time').value):''}`);
   if(types.has('Hangboard')){const w=curWo;e.parts.push(w?`Hangboard (${$('#hb').value}): ${w.name}${w.mm?', '+w.mm+' mm':''}, ${w.on}s on / ${w.off}s off × ${w.reps} reps, ${sets} sets`:`Hangboard: ${$('#hb').value||'no workout chosen'}`)}
-  if(types.has('Gym')){const loc=[$('#g-city').value.trim(),$('#g-state').value].filter(Boolean).join(', ');e.parts.push(`Gym: ${$('#g-name').value.trim()||'unnamed'}${loc?' ('+loc+')':''}${$('#g-time').value?', '+fmtMin(+$('#g-time').value):''}`)}
+  if(types.has('Gym')){const loc=[$('#g-city').value.trim(),$('#g-state').value].filter(Boolean).join(', ');e.parts.push(`Gym: ${$('#g-name').value.trim()||'unnamed'}${loc?' ('+loc+')':''}${$('#g-time').value?', '+fmtMin(+$('#g-time').value):''}${gymDetail()}`)}
   if(types.has('Pulls')){const wv=$('#p-wt').value,wl=$('#p-wt').selectedOptions[0];e.parts.push(`Pulls (${$('#phb').value||'no hangboard chosen'}): ${pCur?pCur.name:'no workout chosen'}${$('#p-mm').value?', '+$('#p-mm').value+' mm':''}${wv?', '+wl.textContent:''}${$('#p-reps').value?', '+$('#p-reps').value+' reps':''}, ${pSets} sets`)}
+  if(types.has('Outside Day')){
+    const bits=[$('#o-route').value.trim()||'unnamed route',$('#o-grade').value,$('#o-send').value];
+    if($('#o-tries').value)bits.push($('#o-tries').value+' tries');
+    const loc=[$('#o-city').value.trim(),$('#o-state').value].filter(Boolean).join(', ');
+    if(loc)bits.push(loc);
+    if($('#o-crag').value.trim())bits.push('Crag: '+$('#o-crag').value.trim());
+    if(oScary)bits.push('Scary '+oScary+'/5');
+    if(oStars)bits.push(oStars+(oStars>1?' stars':' star'));
+    if($('#o-notes').value.trim())bits.push('Notes: '+$('#o-notes').value.trim());
+    e.parts.push(`Outside Day (${$('#o-type').value||'no type chosen'}): `+bits.filter(Boolean).join(', '));
+  }
   if(types.has('Stretching'))e.parts.push(sLog.length?'Stretching: '+sLog.map(x=>`${x.n} ${x.secs}s`).join('; '):'Stretching');
   history.unshift(e);store.set('history',history);renderHist();sLog=[];sRenderLog();clearType();flash('Saved. Pick your next workout.');
 };
