@@ -35,6 +35,12 @@ button.primary{background:var(--accent);color:var(--accent-ink);border-color:var
 .star{border:0;background:none;font-size:36px;line-height:1;padding:0 4px;color:var(--line)}
 .star.on{color:#f5b301}
 .stars{display:flex;gap:2px}
+.favs{border:1px solid var(--line);border-radius:8px;padding:10px 12px;margin-bottom:6px}
+.favs summary{cursor:pointer;font-weight:600}
+.favrow{display:flex;gap:8px;margin-top:8px}
+.favgo{flex:1;text-align:left}
+.favgo small{display:block;color:var(--muted);font-weight:500;font-size:13px}
+.favx{width:44px;padding:0;font-size:22px;line-height:1}
 .top{display:flex;justify-content:space-between;align-items:center;gap:12px}
 .timer{text-align:center;border-radius:12px;padding:16px;margin-top:14px;border:2px solid var(--line)}
 .timer.get{background:#6a3bbf;border-color:#6a3bbf}
@@ -135,7 +141,7 @@ body.authed #view-auth{display:none}
   <label for="g-name">Gym name</label>
   <input id="g-name">
   <label for="g-time">Time climbing</label>
-  <select <select id="g-time"></select>
+  <select id="g-time"></select>
   <label for="g-style">Type</label>
   <select id="g-style"><option value="">Select type</option><option>Bouldering</option><option>Routes</option></select>
   <div id="g-extra" class="hide">
@@ -143,16 +149,17 @@ body.authed #view-auth{display:none}
     <select id="g-grade"></select>
     <label for="g-notes">Notes</label>
     <input id="g-notes" type="text">
-  </div>id="g-time"></select>
+  </div>
 </section>
 
 <section class="card hide" id="sec-stretch">
   <h2>Stretching</h2>
+  <details class="favs" id="s-favs"><summary>Favorites (<span id="s-favcount">0</span>)</summary><div id="s-favlist"></div></details>
   <label for="s-group" style="margin-top:0">Muscle group</label>
   <select id="s-group"></select>
   <label for="s-stretch">Stretch</label>
   <select id="s-stretch"></select>
-  <div class="sub" id="s-target" style="margin-top:6px"></div>
+  <div class="row" style="margin-top:6px;align-items:center"><div class="sub" id="s-target"></div><button class="star fix" id="s-fav" aria-label="Favorite this stretch" aria-pressed="false" hidden>★</button></div>
   <div id="s-wrap" class="hide">
     <label for="s-hold">Hold time</label>
     <select id="s-hold"></select>
@@ -169,6 +176,7 @@ body.authed #view-auth{display:none}
 
 <section class="card hide" id="sec-abs">
   <h2>Abs</h2>
+  <details class="favs" id="ab-favs"><summary>Favorites (<span id="ab-favcount">0</span>)</summary><div id="ab-favlist"></div></details>
 
   <label for="ab-group" style="margin-top:0">Abdominal exercise group</label>
   <select id="ab-group">
@@ -180,7 +188,7 @@ body.authed #view-auth{display:none}
     <option value="">Select exercise</option>
   </select>
 
-  <div class="sub" id="ab-description" style="margin-top:8px"></div>
+  <div class="row" style="margin-top:8px;align-items:center"><div class="sub" id="ab-description"></div><button class="star fix" id="ab-fav" aria-label="Favorite this exercise" aria-pressed="false" hidden>★</button></div>
 
   <div id="ab-wrap" class="hide">
     <label for="ab-hold">Workout time</label>
@@ -295,7 +303,7 @@ firebase.initializeApp({
   appId:'1:140165594656:web:e5c49de778ec23c437c645'
 });
 const auth=firebase.auth(), fdb=firebase.firestore();
-const KEYS=['boards','hangboards','workouts','history','pullhb','pullwo'];
+const KEYS=['boards','hangboards','workouts','history','pullhb','pullwo','favs'];
 const $=s=>document.querySelector(s);
 const em=u=>u.trim().toLowerCase();
 let uid=null,pushT=null,started=false;
@@ -303,15 +311,16 @@ async function pushNow(){
   if(!uid)return;
   const data={};
   KEYS.forEach(k=>{try{const v=localStorage.getItem(k);if(v)data[k]=JSON.parse(v)}catch(e){}});
-  try{await fdb.collection('users').doc(uid).set({json:JSON.stringify(data),updatedAt:firebase.firestore.FieldValue.serverTimestamp()})}catch(e){}
+  try{const rev=Date.now();await fdb.collection('users').doc(uid).set({json:JSON.stringify(data),rev,updatedAt:firebase.firestore.FieldValue.serverTimestamp()});localStorage.setItem('rev',rev)}catch(e){console.error('Cloud save failed',e)}
 }
-function cloudPush(){clearTimeout(pushT);pushT=setTimeout(pushNow,600)}
+function cloudPush(){clearTimeout(pushT);pushT=setTimeout(()=>{pushT=null;pushNow()},600)}
 async function pull(){
   try{
     const snap=await fdb.collection('users').doc(uid).get();
     const d=snap.exists?JSON.parse(snap.data().json||'{}'):{};
     KEYS.forEach(k=>localStorage.removeItem(k));
     KEYS.forEach(k=>{if(d[k]!==undefined)localStorage.setItem(k,JSON.stringify(d[k]))});
+    localStorage.setItem('rev',snap.exists?(snap.data().rev||0):0);
     return true;
   }catch(e){
     $('#amsg').textContent='Could not load your data. Check your connection and try again.';
@@ -359,6 +368,18 @@ $('#signout').onclick=async()=>{
   KEYS.forEach(k=>localStorage.removeItem(k));location.reload();
 };
 auth.onAuthStateChanged(boot);
+document.addEventListener('visibilitychange',async()=>{
+  if(!uid)return;
+  if(document.visibilityState==='hidden'){
+    if(pushT){clearTimeout(pushT);pushT=null;await pushNow()}
+    return;
+  }
+  try{
+    const snap=await fdb.collection('users').doc(uid).get({source:'server'});
+    const remote=snap.exists?(snap.data().rev||0):0;
+    if(remote>(+localStorage.getItem('rev')||0)&&!pushT)location.reload();
+  }catch(e){}
+});
 
 function startApp(){
 const $=s=>document.querySelector(s);
@@ -929,6 +950,59 @@ $('#ab-go').onclick=()=>{
 
 $('#ab-reset').onclick=abReset;
 
+// favorites (stretching + abs)
+let favs=store.get('favs',{stretch:[],abs:[]});
+if(!favs.stretch)favs.stretch=[];
+if(!favs.abs)favs.abs=[];
+const esc=s=>String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;');
+const FAV={
+  stretch:{lib:STRETCHES,grp:'#s-group',item:'#s-stretch',star:'#s-fav',list:'#s-favlist',count:'#s-favcount',box:'#s-favs'},
+  abs:{lib:AB_EXERCISES,grp:'#ab-group',item:'#ab-exercise',star:'#ab-fav',list:'#ab-favlist',count:'#ab-favcount',box:'#ab-favs'}
+};
+function favCur(k){
+  const c=FAV[k],g=c.lib[$(c.grp).value];
+  const it=g&&$(c.item).value!==''?g.items[$(c.item).value]:null;
+  return it?{g:g.name,n:it.n}:null;
+}
+function favRender(k){
+  const c=FAV[k],list=favs[k],cur=favCur(k);
+  const star=$(c.star);
+  star.hidden=!cur;
+  const on=!!cur&&list.some(f=>f.g===cur.g&&f.n===cur.n);
+  star.classList.toggle('on',on);
+  star.setAttribute('aria-pressed',on);
+  $(c.count).textContent=list.length;
+  $(c.list).innerHTML=list.length
+    ?list.map((f,i)=>`<div class="favrow"><button class="favgo" data-k="${k}" data-i="${i}">${esc(f.n)}<small>${esc(f.g)}</small></button><button class="favx" data-k="${k}" data-i="${i}" aria-label="Remove favorite">×</button></div>`).join('')
+    :'<div class="sub" style="margin-top:8px">No favorites yet. Pick one and tap the star.</div>';
+}
+Object.keys(FAV).forEach(k=>{
+  const c=FAV[k];
+  $(c.grp).addEventListener('change',()=>favRender(k));
+  $(c.item).addEventListener('change',()=>favRender(k));
+  $(c.star).onclick=()=>{
+    const cur=favCur(k);if(!cur)return;
+    const i=favs[k].findIndex(f=>f.g===cur.g&&f.n===cur.n);
+    if(i>=0)favs[k].splice(i,1);else favs[k].push(cur);
+    store.set('favs',favs);favRender(k);
+  };
+  favRender(k);
+});
+document.addEventListener('click',e=>{
+  const b=e.target.closest('.favgo,.favx');if(!b)return;
+  const k=b.dataset.k,i=+b.dataset.i,c=FAV[k],f=favs[k][i];if(!f)return;
+  if(b.classList.contains('favx')){
+    favs[k].splice(i,1);store.set('favs',favs);favRender(k);return;
+  }
+  const gi=c.lib.findIndex(g=>g.name===f.g);if(gi<0)return;
+  $(c.grp).value=gi;
+  $(c.grp).dispatchEvent(new Event('change'));
+  const ii=c.lib[gi].items.findIndex(x=>x.n===f.n);if(ii<0)return;
+  $(c.item).value=ii;
+  $(c.item).dispatchEvent(new Event('change'));
+  $(c.box).open=false;
+});
+
 // pulls
 let pullHB=store.get('pullhb',[]),pullWO=store.get('pullwo',[]),pCur=null,pSets=0;
 let PT={run:false,phase:'ready',rep:1,start:0,elapsed:0,iv:null,last:-1,paused:0};
@@ -1101,7 +1175,7 @@ $('#save').onclick=()=>{
   abLog=[];abRenderLog();
 
   clearType();
-  flash('Saved. Pick your next workout.');
+  favRender('abs');favRender('stretch');flash('Saved. Pick your next workout.');
 };
 function renderHist(){
   $('#hist').innerHTML=history.length?history.map(h=>`<div class="hist"><div><b>${new Date(h.date+'T12:00').toLocaleDateString(undefined,{weekday:'short',month:'short',day:'numeric',year:'numeric'})}</b>${h.parts.map(p=>`<small>${p.replace(/</g,'&lt;')}</small>`).join('')}</div><button data-del="${h.id}">Delete</button></div>`).join(''):'<span class="sub">No workouts yet. Pick a type above and save your first session.</span>';
